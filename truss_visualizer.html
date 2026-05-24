@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מחשב ריאקציות ומוטות</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: #111827;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #f87171;
+      --text: #e2e8f0;
+      --line: #334155;
+      --support: #f43f5e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(180deg, #020617, #111827);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr) 340px;
+      gap: 16px;
+      padding: 16px;
+      height: 100vh;
+    }
+
+    .panel {
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.4);
+      overflow: auto;
+    }
+
+    h1, h2, h3 { margin-top: 0; }
+
+    .controls { display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; gap: 10px; align-items: center; }
+    .row.wrap { flex-wrap: wrap; }
+    .field { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .field label { font-size: 0.9rem; color: var(--muted); }
+    .field select,
+    .field input,
+    .field button {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #0b1120;
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+
+    .field button {
+      cursor: pointer;
+      transition: transform .08s ease, border-color .08s ease, background .08s ease;
+    }
+
+    .field button:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .field button.primary { background: linear-gradient(90deg, #0ea5e9, #2563eb); border: 0; }
+    .field button.secondary { background: #0b1120; }
+    .field button.warn { background: #78350f; }
+
+    .canvas-shell {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: radial-gradient(circle at top, rgba(14,165,233,0.15), transparent 40%), #020617;
+      min-height: 680px;
+    }
+
+    canvas#view {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .overlay-controls {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      z-index: 2;
+    }
+
+    .badge {
+      background: rgba(15,23,42,0.92);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+
+    .status {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(15,23,42,0.92);
+      border: 1px solid var(--line);
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .results ul {
+      margin: 8px 0 0;
+      padding-right: 18px;
+    }
+
+    .results li {
+      margin-bottom: 8px;
+      line-height: 1.5;
+    }
+
+    .member-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.9rem;
+    }
+
+    .member-table th, .member-table td {
+      text-align: right;
+      padding: 8px 8px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .member-table th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .small { color: var(--muted); font-size: 0.86rem; }
+    .hint { color: #86efac; font-size: 0.9rem; }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .force-controls { display: grid; gap: 8px; }
+
+    .separator {
+      height: 1px;
+      background: var(--line);
+      margin: 12px 0;
+    }
+
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      .canvas-shell { min-height: 520px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <section class="panel controls">
+      <h2>העלה תמונה</h2>
+      <div class="field">
+        <label for="imgUpload">בחר תמונה רקע</label>
+        <input type="file" id="imgUpload" accept="image/*" />
+      </div>
+      <div class="field">
+        <button id="clearImage" class="secondary">נקה רקע</button>
+      </div>
+
+      <div class="separator"></div>
+
+      <h2>ממשק עריכה</h2>
+      <div class="row wrap">
+        <div class="field">
+          <label>מצב עבודה</label>
+          <select id="modeSelect">
+            <option value="addNode">הוסף צומת</option>
+            <option value="addMember">הוסף מוט</option>
+            <option value="moveNode">הזז צומת</option>
+            <option value="delete">מחק</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>ציר X</label>
+          <input id="xInput" type="number" step="1" value="50" />
+        </div>
+        <div class="field">
+          <label>ציר Y</label>
+          <input id="yInput" type="number" step="1" value="0" />
+        </div>
+      </div>
+
+      <div class="row wrap">
+        <div class="field">
+          <button id="addNodeBtn" class="primary">הוסף צומת במקום</button>
+        </div>
+        <div class="field">
+          <button id="removeSelectedBtn" class="warn">מחק נבחר</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>צומת התחלה</label>
+        <select id="fromNode"></select>
+      </div>
+      <div class="field">
+        <label>צומת סיום</label>
+        <select id="toNode"></select>
+      </div>
+      <div class="row wrap">
+        <div class="field">
+          <button id="addMemberBtn" class="primary">הוסף מוט</button>
+        </div>
+        <div class="field">
+          <button id="clearMembersBtn" class="secondary">נקה מוטות</button>
+        </div>
+      </div>
+
+      <div class="separator"></div>
+
+      <div class="force-controls">
+        <h2>שינוי כוחות</h2>
+        <div class="row wrap">
+          <div class="field">
+            <label>צומת</label>
+            <select id="loadNode"></select>
+          </div>
+          <div class="field">
+            <label>כוח X (N)</label>
+            <input id="loadFx" type="number" step="10" value="0" />
+          </div>
+          <div class="field">
+            <label>כוח Y (N)</label>
+            <input id="loadFy" type="number" step="10" value="-1000" />
+          </div>
+        </div>
+        <div class="row wrap">
+          <div class="field">
+            <button id="applyLoadBtn" class="primary">עדכן כוח</button>
+          </div>
+          <div class="field">
+            <button id="resetLoadsBtn" class="secondary">אפס כוחות</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="separator"></div>
+
+      <div class="field">
+        <label>אזור תמיכה</label>
+        <div class="small">צמתים עם x ≤ 0 יקבלו תמיכה אוטומטית (קיר שמאלי).</div>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:#f43f5e"></span>תמיכה</span>
+        <span class="legend-item"><span class="swatch" style="background:#38bdf8"></span>מתיחה</span>
+        <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>לחיצה</span>
+        <span class="legend-item"><span class="swatch" style="background:#22c55e"></span>עומס</span>
+      </div>
+
+      <div class="separator"></div>
+      <div class="status" id="statusText">הכנס צמתים והוסף מוטות כדי לראות את התרשים.</div>
+    </section>
+
+    <section class="panel canvas-shell">
+      <div class="overlay-controls">
+        <span class="badge">מצב: <strong id="modeLabel">הוסף צומת</strong></span>
+        <span class="badge">תמונה: <strong id="imageLabel">ללא</strong></span>
+        <span class="badge">מוטות: <strong id="memberCount">0</strong></span>
+      </div>
+      <canvas id="view"></canvas>
+    </section>
+
+    <section class="panel results">
+      <h2>תוצאות</h2>
+      <div class="status" id="summaryText">אין חישוב עדיין.</div>
+      <h3>תגובות בריתומים</h3>
+      <ul id="reactionList"></ul>
+      <h3>כוחות במוטות</h3>
+      <table class="member-table">
+        <thead>
+          <tr>
+            <th>מוט</th>
+            <th>כוח [N]</th>
+            <th>מצב</th>
+          </tr>
+        </thead>
+        <tbody id="memberForceTable"></tbody>
+      </table>
+      <div class="separator"></div>
+      <h3>כיווני עבודה</h3>
+      <div class="small">
+        • לחץ במקום על הקנבס כדי להוסיף צומת במצב "הוסף צומת".<br>
+        • בחר צומת, הוסף מוטים ונקודת עומס.<br>
+        • לחץ על צומת כדי לבחור אותו, או השתמש ב Dropdownים.<br>
+        • התוצאות מתעדכנות אוטומטית בזמן אמת.
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('view');
+    const ctx = canvas.getContext('2d');
+    const modeSelect = document.getElementById('modeSelect');
+    const modeLabel = document.getElementById('modeLabel');
+    const xInput = document.getElementById('xInput');
+    const yInput = document.getElementById('yInput');
+    const fromNode = document.getElementById('fromNode');
+    const toNode = document.getElementById('toNode');
+    const loadNode = document.getElementById('loadNode');
+    const loadFx = document.getElementById('loadFx');
+    const loadFy = document.getElementById('loadFy');
+    const memberCountLabel = document.getElementById('memberCount');
+    const imageLabel = document.getElementById('imageLabel');
+    const statusText = document.getElementById('statusText');
+    const summaryText = document.getElementById('summaryText');
+    const reactionList = document.getElementById('reactionList');
+    const memberForceTable = document.getElementById('memberForceTable');
+
+    const state = {
+      nodes: [],
+      members: [],
+      loads: {},
+      image: null,
+      imageReady: false,
+      selectedNode: null,
+      nextId: 1,
+      E: 200e9,
+      rodSide: 0.002,
+      showForceDiagram: true,
+      offset: { x: 0, y: 0 },
+      scale: 1,
+      panMode: false
+    };
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = rect.width * ratio;
+      canvas.height = rect.height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      render();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function worldToScreen(x, y) {
+      const pad = 40;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const minX = -10;
+      const maxX = 110;
+      const minY = -20;
+      const maxY = 120;
+      const sx = (x - minX) / (maxX - minX) * (width - 2 * pad) + pad;
+      const sy = height - ((y - minY) / (maxY - minY) * (height - 2 * pad) + pad);
+      return { x: sx, y: sy };
+    }
+
+    function screenToWorld(x, y) {
+      const pad = 40;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const minX = -10;
+      const maxX = 110;
+      const minY = -20;
+      const maxY = 120;
+      const wx = minX + ((x - pad) / (width - 2 * pad)) * (maxX - minX);
+      const wy = minY + ((height - y - pad) / (height - 2 * pad)) * (maxY - minY);
+      return { x: wx, y: wy };
+    }
+
+    function addNode(x, y, id = `N${state.nextId++}`) {
+      state.nodes.push({ id, x, y });
+      state.loads[id] = { fx: 0, fy: 0 };
+      refreshSelectors();
+      render();
+      statusText.textContent = `נוסף צומת ${id} ב-(${x.toFixed(1)}, ${y.toFixed(1)})`;
+    }
+
+    function refreshSelectors() {
+      const ids = state.nodes.map(n => n.id);
+      const options = ids.map(id => `<option value="${id}">${id}</option>`).join('');
+      [fromNode, toNode, loadNode].forEach(sel => {
+        sel.innerHTML = options;
+      });
+      if (state.selectedNode) {
+        [fromNode, toNode, loadNode].forEach(sel => {
+          if ([...sel.options].some(opt => opt.value === state.selectedNode)) {
+            sel.value = state.selectedNode;
+          }
+        });
+      }
+      memberCountLabel.textContent = String(state.members.length);
+      if (state.nodes.length === 0) {
+        fromNode.innerHTML = '<option value="">אין צמתים</option>';
+        toNode.innerHTML = '<option value="">אין צמתים</option>';
+        loadNode.innerHTML = '<option value="">אין צמתים</option>';
+      }
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function findNodeAt(screenX, screenY) {
+      const wx = screenToWorld(screenX, screenY);
+      const hitRadius = 10;
+      for (let i = state.nodes.length - 1; i >= 0; i--) {
+        const n = state.nodes[i];
+        if (Math.hypot(n.x - wx.x, n.y - wx.y) < hitRadius) {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    function isSupport(node) {
+      return node.x <= 0;
+    }
+
+    function solveTruss() {
+      if (state.nodes.length < 2 || state.members.length === 0) {
+        return { reactions: [], memberForces: [], displacements: [] };
+      }
+
+      const nNodes = state.nodes.length;
+      const nodeMap = new Map(state.nodes.map((n, idx) => [n.id, idx]));
+      const K = Array.from({ length: nNodes * 2 }, () => Array(nNodes * 2).fill(0));
+      const Fglobal = Array(nNodes * 2).fill(0);
+      const freeDofs = [];
+      const fixedDofs = new Set();
+
+      state.nodes.forEach((n, idx) => {
+        const load = state.loads[n.id] || { fx: 0, fy: 0 };
+        Fglobal[idx * 2] += load.fx;
+        Fglobal[idx * 2 + 1] += load.fy;
+
+        if (isSupport(n)) {
+          fixedDofs.add(idx * 2);
+          fixedDofs.add(idx * 2 + 1);
+        } else {
+          freeDofs.push(idx * 2, idx * 2 + 1);
+        }
+      });
+
+      state.members.forEach(m => {
+        const a = nodeMap.get(m.from);
+        const b = nodeMap.get(m.to);
+        const na = state.nodes[a];
+        const nb = state.nodes[b];
+        const L = Math.hypot(nb.x - na.x, nb.y - na.y);
+        const cx = (nb.x - na.x) / L;
+        const cy = (nb.y - na.y) / L;
+        const area = state.rodSide * state.rodSide;
+        const k = (state.E * area) / L;
+        const ke = [
+          [cx * cx, cx * cy, -cx * cx, -cx * cy],
+          [cx * cy, cy * cy, -cx * cy, -cy * cy],
+          [-cx * cx, -cx * cy, cx * cx, cx * cy],
+          [-cx * cy, -cy * cy, cx * cy, cy * cy]
+        ];
+
+        const gids = [a * 2, a * 2 + 1, b * 2, b * 2 + 1];
+        for (let i = 0; i < 4; i++) {
+          for (let j = 0; j < 4; j++) {
+            K[gids[i]][gids[j]] += k * ke[i][j];
+          }
+        }
+      });
+
+      const u = solveLinearSystem(
+        freeDofs.map(r => freeDofs.map(c => K[r][c])),
+        freeDofs.map(d => Fglobal[d])
+      );
+
+      const fullDisp = Array(nNodes * 2).fill(0);
+      freeDofs.forEach((dof, idx) => { fullDisp[dof] = u[idx]; });
+
+      const fullReaction = Array(nNodes * 2).fill(0);
+      for (let i = 0; i < fullDisp.length; i++) {
+        let sum = 0;
+        for (let j = 0; j < fullDisp.length; j++) {
+          sum += K[i][j] * fullDisp[j];
+        }
+        fullReaction[i] = sum - Fglobal[i];
+      }
+
+      const reactions = [];
+      state.nodes.forEach((n, idx) => {
+        if (!isSupport(n)) return;
+        reactions.push({
+          node: n.id,
+          rx: fullReaction[idx * 2],
+          ry: fullReaction[idx * 2 + 1],
+          x: n.x,
+          y: n.y
+        });
+      });
+
+      const memberForces = [];
+      state.members.forEach(m => {
+        const a = nodeMap.get(m.from);
+        const b = nodeMap.get(m.to);
+        const na = state.nodes[a];
+        const nb = state.nodes[b];
+        const L = Math.hypot(nb.x - na.x, nb.y - na.y);
+        const cx = (nb.x - na.x) / L;
+        const cy = (nb.y - na.y) / L;
+        const du = fullDisp[b * 2] - fullDisp[a * 2];
+        const dv = fullDisp[b * 2 + 1] - fullDisp[a * 2 + 1];
+        const strain = cx * du + cy * dv;
+        const force = (state.E * state.rodSide * state.rodSide / L) * strain;
+        memberForces.push({ member: `${m.from}-${m.to}`, force, type: force >= 0 ? 'מתיחה' : 'לחיצה' });
+      });
+
+      return { reactions, memberForces, displacements: fullDisp };
+    }
+
+    function solveLinearSystem(A, b) {
+      const n = b.length;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let i = 0; i < n; i++) {
+        let pivot = i;
+        for (let r = i + 1; r < n; r++) {
+          if (Math.abs(M[r][i]) > Math.abs(M[pivot][i])) pivot = r;
+        }
+        [M[i], M[pivot]] = [M[pivot], M[i]];
+        if (Math.abs(M[i][i]) < 1e-12) continue;
+        const pv = M[i][i];
+        for (let j = i; j <= n; j++) {
+          M[i][j] /= pv;
+        }
+        for (let r = 0; r < n; r++) {
+          if (r === i) continue;
+          const factor = M[r][i];
+          if (Math.abs(factor) < 1e-12) continue;
+          for (let j = i; j <= n; j++) {
+            M[r][j] -= factor * M[i][j];
+          }
+        }
+      }
+      return M.map(row => row[n]);
+    }
+
+    function renderGrid() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= width; x += 50) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= height; y += 50) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawArrow(x1, y1, x2, y2, color, label) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const headLen = 10;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+
+      if (label) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '12px Arial';
+        ctx.fillText(label, (x1 + x2) / 2, (y1 + y2) / 2 - 6);
+      }
+      ctx.restore();
+    }
+
+    function drawForces(result) {
+      if (!state.showForceDiagram) return;
+      const supportForces = result.reactions || [];
+      supportForces.forEach(r => {
+        const p = worldToScreen(r.x, r.y);
+        const magnitude = Math.hypot(r.rx, r.ry);
+        if (magnitude < 1e-6) return;
+        const scale = Math.max(12, Math.min(40, magnitude / 100));
+        const end = { x: p.x + (r.rx / magnitude) * scale, y: p.y + (r.ry / magnitude) * scale };
+        drawArrow(p.x, p.y, end.x, end.y, '#f43f5e', `${magnitude.toFixed(0)} N`);
+      });
+
+      Object.keys(state.loads).forEach(id => {
+        const node = state.nodes.find(n => n.id === id);
+        if (!node) return;
+        const load = state.loads[id];
+        if (Math.abs(load.fx) < 1e-6 && Math.abs(load.fy) < 1e-6) return;
+        const p = worldToScreen(node.x, node.y);
+        const magnitude = Math.hypot(load.fx, load.fy);
+        const scale = Math.max(12, Math.min(40, magnitude / 100));
+        const end = { x: p.x - (load.fx / magnitude) * scale, y: p.y - (load.fy / magnitude) * scale };
+        drawArrow(p.x, p.y, end.x, end.y, '#22c55e', `${magnitude.toFixed(0)} N`);
+      });
+
+      result.memberForces.forEach(m => {
+        const [from, to] = m.member.split('-');
+        const n1 = state.nodes.find(n => n.id === from);
+        const n2 = state.nodes.find(n => n.id === to);
+        if (!n1 || !n2) return;
+        const p1 = worldToScreen(n1.x, n1.y);
+        const p2 = worldToScreen(n2.x, n2.y);
+        const color = m.force >= 0 ? '#38bdf8' : '#f59e0b';
+        const label = `${Math.abs(m.force).toFixed(0)} N`;
+        drawArrow(p1.x, p1.y, p2.x, p2.y, color, label);
+      });
+    }
+
+    function drawNodes() {
+      state.nodes.forEach(n => {
+        const p = worldToScreen(n.x, n.y);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isSupport(n) ? 10 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = isSupport(n) ? '#f43f5e' : '#e2e8f0';
+        ctx.fill();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '12px Arial';
+        ctx.fillText(n.id, p.x + 12, p.y - 8);
+        if (state.selectedNode === n.id) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+    }
+
+    function drawMembers() {
+      state.members.forEach(m => {
+        const a = state.nodes.find(n => n.id === m.from);
+        const b = state.nodes.find(n => n.id === m.to);
+        if (!a || !b) return;
+        const p1 = worldToScreen(a.x, a.y);
+        const p2 = worldToScreen(b.x, b.y);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      });
+    }
+
+    function drawImage() {
+      if (!state.imageReady || !state.image) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15,23,42,0.22)';
+        ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '16px Arial';
+        ctx.fillText('העלה תמונה כדי לשים עליה את המבנה', 30, 50);
+        ctx.restore();
+        return;
+      }
+      ctx.drawImage(state.image, 0, 0, canvas.clientWidth, canvas.clientHeight);
+    }
+
+    function updateResultPane(result) {
+      if (!result.memberForces.length) {
+        summaryText.textContent = 'הוסף מוטות כדי לקבל חישוב.';
+        reactionList.innerHTML = '';
+        memberForceTable.innerHTML = '';
+        return;
+      }
+
+      const reactions = result.reactions || [];
+      summaryText.textContent = `חישוב הושלם עבור ${state.nodes.length} צמתים ו-${state.members.length} מוטות.`;
+
+      reactionList.innerHTML = reactions.length
+        ? reactions.map(r => `
+            <li>${r.node}: Rx=${r.rx.toFixed(2)} N, Ry=${r.ry.toFixed(2)} N</li>
+          `).join('')
+        : '<li>אין תגובות להצגה.</li>';
+
+      memberForceTable.innerHTML = result.memberForces.map(m => `
+        <tr>
+          <td>${m.member}</td>
+          <td>${m.force.toFixed(2)}</td>
+          <td>${m.type}</td>
+        </tr>
+      `).join('');
+    }
+
+    function render() {
+      if (!canvas.clientWidth || !canvas.clientHeight) return;
+      ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      drawImage();
+      renderGrid();
+      drawMembers();
+      const result = solveTruss();
+      drawForces(result);
+      drawNodes();
+      updateResultPane(result);
+      if (state.nodes.length === 0) {
+        statusText.textContent = 'לחץ על הקנבס או הוסף צומת כדי להתחיל.';
+      }
+    }
+
+    function setMode(mode) {
+      modeSelect.value = mode;
+      modeLabel.textContent = mode === 'addNode' ? 'הוסף צומת' : mode === 'addMember' ? 'הוסף מוט' : mode === 'moveNode' ? 'הזז צומת' : 'מחק';
+    }
+
+    modeSelect.addEventListener('change', () => {
+      setMode(modeSelect.value);
+      statusText.textContent = `מצב פעיל: ${modeLabel.textContent}`;
+    });
+
+    document.getElementById('addNodeBtn').addEventListener('click', () => {
+      if (!xInput.value || !yInput.value) return;
+      addNode(Number(xInput.value), Number(yInput.value));
+    });
+
+    document.getElementById('clearMembersBtn').addEventListener('click', () => {
+      state.members = [];
+      render();
+      statusText.textContent = 'המוטות נוקו.';
+    });
+
+    document.getElementById('addMemberBtn').addEventListener('click', () => {
+      if (!fromNode.value || !toNode.value || fromNode.value === toNode.value) {
+        statusText.textContent = 'בחר שני צמתים שונים כדי להוסיף מוט.';
+        return;
+      }
+      state.members.push({ from: fromNode.value, to: toNode.value });
+      render();
+      statusText.textContent = `נוסף מוט ${fromNode.value}-${toNode.value}`;
+    });
+
+    document.getElementById('applyLoadBtn').addEventListener('click', () => {
+      const node = loadNode.value;
+      if (!node) return;
+      state.loads[node] = { fx: Number(loadFx.value || 0), fy: Number(loadFy.value || 0) };
+      render();
+      statusText.textContent = `עודכן עומס בצומת ${node}`;
+    });
+
+    document.getElementById('resetLoadsBtn').addEventListener('click', () => {
+      Object.keys(state.loads).forEach(k => state.loads[k] = { fx: 0, fy: 0 });
+      render();
+      statusText.textContent = 'הכוחות אופסו.';
+    });
+
+    document.getElementById('clearImage').addEventListener('click', () => {
+      state.image = null;
+      state.imageReady = false;
+      imageLabel.textContent = 'ללא';
+      render();
+    });
+
+    document.getElementById('removeSelectedBtn').addEventListener('click', () => {
+      if (!state.selectedNode) {
+        statusText.textContent = 'בחר צומת קודם.';
+        return;
+      }
+      state.nodes = state.nodes.filter(n => n.id !== state.selectedNode);
+      state.members = state.members.filter(m => m.from !== state.selectedNode && m.to !== state.selectedNode);
+      delete state.loads[state.selectedNode];
+      state.selectedNode = null;
+      refreshSelectors();
+      render();
+      statusText.textContent = 'הצומת והקשרים שלו הוסרו.';
+    });
+
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const world = screenToWorld(x, y);
+      const mode = modeSelect.value;
+
+      if (mode === 'addNode') {
+        const existing = findNodeAt(x, y);
+        if (!existing) {
+          addNode(Math.round(world.x), Math.round(world.y));
+        }
+      } else if (mode === 'moveNode') {
+        const hit = findNodeAt(x, y);
+        if (hit) {
+          hit.x = Math.round(world.x);
+          hit.y = Math.round(world.y);
+          state.selectedNode = hit.id;
+          render();
+        }
+      } else if (mode === 'delete') {
+        const hit = findNodeAt(x, y);
+        if (hit) {
+          state.nodes = state.nodes.filter(n => n.id !== hit.id);
+          state.members = state.members.filter(m => m.from !== hit.id && m.to !== hit.id);
+          delete state.loads[hit.id];
+          if (state.selectedNode === hit.id) state.selectedNode = null;
+          refreshSelectors();
+          render();
+        }
+      }
+    });
+
+    canvas.addEventListener('dblclick', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const hit = findNodeAt(x, y);
+      if (hit) {
+        state.selectedNode = hit.id;
+        refreshSelectors();
+        render();
+      }
+    });
+
+    document.getElementById('imgUpload').addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        state.image = img;
+        state.imageReady = true;
+        imageLabel.textContent = file.name;
+        render();
+      };
+      img.src = url;
+    });
+
+    resizeCanvas();
+    setMode('addNode');
+    refreshSelectors();
+
+    // Seed sample truss for immediate usability.
+    addNode(0, 0, 'A');
+    addNode(100, 0, 'B');
+    addNode(100, 100, 'C');
+    addNode(0, 100, 'D');
+    state.members = [
+      { from: 'A', to: 'B' },
+      { from: 'B', to: 'C' },
+      { from: 'C', to: 'D' },
+      { from: 'A', to: 'C' },
+      { from: 'B', to: 'D' }
+    ];
+    state.loads.B = { fx: 0, fy: -1000 };
+    refreshSelectors();
+    render();
+  </script>
+</body>
+</html>
